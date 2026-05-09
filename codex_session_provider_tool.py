@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import locale
 import os
 import shutil
 import sqlite3
@@ -346,6 +347,125 @@ def format_unix_time(value: int) -> str:
     return datetime.fromtimestamp(value).strftime("%Y-%m-%d %H:%M:%S")
 
 
+GUI_TEXT = {
+    "zh": {
+        "initial_status": "建议在修改前关闭 Codex Desktop，然后先备份。",
+        "choose": "选择",
+        "refresh": "刷新",
+        "provider_edit": "Provider 修改",
+        "provider_filter": "筛选 provider",
+        "target_provider": "目标 provider",
+        "update_all": "更新全部 session",
+        "update_filtered": "只更新当前筛选 provider",
+        "backup_dir": "备份目录",
+        "backup_only": "仅备份",
+        "update_provider": "更新 provider",
+        "preview_title": "修改预览：from -> to",
+        "all": "(全部)",
+        "none": "无",
+        "unchanged": "(不变)",
+        "not_backed_up": "(未备份)",
+        "read_failed_title": "读取失败",
+        "read_failed_status": "读取失败：{error}",
+        "read_done_status": "已读取 {count} 个 session。",
+        "total_sessions": "总 session",
+        "mismatches": "不一致",
+        "missing_jsonl": "缺失 JSONL",
+        "preview_status": "预览将修改 {count} 个 session。",
+        "backup_failed_title": "备份失败",
+        "backup_failed_status": "备份失败：{error}",
+        "backup_done_title": "备份完成",
+        "backup_dir_message": "备份目录：\n{path}",
+        "backup_done_status": "备份完成：{path}",
+        "no_changes_title": "无需修改",
+        "no_changes_message": "当前没有需要修改的 provider。",
+        "more_changes": "\n... 还有 {count} 个",
+        "confirm_update_title": "确认更新 provider",
+        "confirm_update_message": (
+            "将修改 {count} 个 session。\n"
+            "目标 provider：{target}\n"
+            "备份目录：{backup_dir}\n\n"
+            "{summary}\n\n"
+            "建议确认 Codex Desktop 已关闭或没有正在写入会话。继续吗？"
+        ),
+        "update_failed_title": "更新失败",
+        "update_failed_status": "更新失败：{error}",
+        "update_done_title": "更新完成",
+        "update_done_message": (
+            "SQLite 更新行数：{sqlite_rows}\n"
+            "JSONL 更新文件数：{jsonl_files}\n"
+            "备份目录：{backup_path}"
+        ),
+    },
+    "en": {
+        "initial_status": "Close Codex Desktop before updating, and create a backup first.",
+        "choose": "Choose",
+        "refresh": "Refresh",
+        "provider_edit": "Provider Edit",
+        "provider_filter": "Provider filter",
+        "target_provider": "Target provider",
+        "update_all": "Update all sessions",
+        "update_filtered": "Update filtered provider only",
+        "backup_dir": "Backup directory",
+        "backup_only": "Backup only",
+        "update_provider": "Update provider",
+        "preview_title": "Change preview: from -> to",
+        "all": "(All)",
+        "none": "None",
+        "unchanged": "(unchanged)",
+        "not_backed_up": "(not backed up)",
+        "read_failed_title": "Read failed",
+        "read_failed_status": "Read failed: {error}",
+        "read_done_status": "Loaded {count} sessions.",
+        "total_sessions": "Total sessions",
+        "mismatches": "Mismatches",
+        "missing_jsonl": "Missing JSONL",
+        "preview_status": "Preview will update {count} sessions.",
+        "backup_failed_title": "Backup failed",
+        "backup_failed_status": "Backup failed: {error}",
+        "backup_done_title": "Backup complete",
+        "backup_dir_message": "Backup directory:\n{path}",
+        "backup_done_status": "Backup complete: {path}",
+        "no_changes_title": "No changes",
+        "no_changes_message": "There are no providers to update.",
+        "more_changes": "\n... and {count} more",
+        "confirm_update_title": "Confirm provider update",
+        "confirm_update_message": (
+            "This will update {count} sessions.\n"
+            "Target provider: {target}\n"
+            "Backup directory: {backup_dir}\n\n"
+            "{summary}\n\n"
+            "Make sure Codex Desktop is closed or not writing active sessions. Continue?"
+        ),
+        "update_failed_title": "Update failed",
+        "update_failed_status": "Update failed: {error}",
+        "update_done_title": "Update complete",
+        "update_done_message": (
+            "SQLite rows updated: {sqlite_rows}\n"
+            "JSONL files updated: {jsonl_files}\n"
+            "Backup directory: {backup_path}"
+        ),
+    },
+}
+
+
+def choose_gui_language(locale_name: str | None) -> str:
+    if locale_name and locale_name.lower().replace("-", "_").startswith("zh"):
+        return "zh"
+    return "en"
+
+
+def current_gui_language() -> str:
+    locale_name = locale.getlocale()[0] or locale.getlocale(locale.LC_CTYPE)[0]
+    return choose_gui_language(locale_name)
+
+
+def gui_text(key: str, language: str | None = None, **kwargs: object) -> str:
+    selected_language = language if language in GUI_TEXT else "en"
+    template = GUI_TEXT[selected_language][key]
+    return template.format(**kwargs) if kwargs else template
+
+
 def run_gui() -> None:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -357,13 +477,15 @@ def run_gui() -> None:
             self.geometry("1280x760")
             self.sessions: list[SessionRecord] = []
             self.preview_changes: list[ProviderChange] = []
+            self.language = current_gui_language()
+            self.all_provider_label = gui_text("all", self.language)
 
             self.codex_home_var = tk.StringVar(value=str(default_codex_home()))
             self.backup_dir_var = tk.StringVar(value=str(Path.cwd() / "codex-backups"))
             self.target_provider_var = tk.StringVar(value="openai")
-            self.provider_filter_var = tk.StringVar(value="(全部)")
+            self.provider_filter_var = tk.StringVar(value=self.all_provider_label)
             self.scope_var = tk.StringVar(value="all")
-            self.status_var = tk.StringVar(value="建议在修改前关闭 Codex Desktop，然后先备份。")
+            self.status_var = tk.StringVar(value=gui_text("initial_status", self.language))
 
             self._build_widgets(ttk)
             self.refresh_sessions()
@@ -378,8 +500,8 @@ def run_gui() -> None:
             ttk_module.Entry(path_frame, textvariable=self.codex_home_var, width=70).pack(
                 side="left", padx=6, fill="x", expand=True
             )
-            ttk_module.Button(path_frame, text="选择", command=self.choose_codex_home).pack(side="left")
-            ttk_module.Button(path_frame, text="刷新", command=self.refresh_sessions).pack(side="left", padx=4)
+            ttk_module.Button(path_frame, text=gui_text("choose", self.language), command=self.choose_codex_home).pack(side="left")
+            ttk_module.Button(path_frame, text=gui_text("refresh", self.language), command=self.refresh_sessions).pack(side="left", padx=4)
 
             stats_frame = ttk_module.Frame(root)
             stats_frame.pack(fill="x", pady=(8, 6))
@@ -427,21 +549,21 @@ def run_gui() -> None:
             self.session_tree.pack(side="left", fill="both", expand=True)
             session_scroll.pack(side="right", fill="y")
 
-            controls = ttk_module.LabelFrame(root, text="Provider 修改")
+            controls = ttk_module.LabelFrame(root, text=gui_text("provider_edit", self.language))
             controls.pack(fill="x", pady=8)
 
-            ttk_module.Label(controls, text="筛选 provider").grid(row=0, column=0, sticky="w", padx=6, pady=6)
+            ttk_module.Label(controls, text=gui_text("provider_filter", self.language)).grid(row=0, column=0, sticky="w", padx=6, pady=6)
             self.provider_filter = ttk_module.Combobox(
                 controls,
                 textvariable=self.provider_filter_var,
-                values=["(全部)"],
+                values=[self.all_provider_label],
                 width=18,
                 state="readonly",
             )
             self.provider_filter.grid(row=0, column=1, sticky="w", padx=6, pady=6)
             self.provider_filter.bind("<<ComboboxSelected>>", lambda _event: self.update_preview())
 
-            ttk_module.Label(controls, text="目标 provider").grid(row=0, column=2, sticky="w", padx=6, pady=6)
+            ttk_module.Label(controls, text=gui_text("target_provider", self.language)).grid(row=0, column=2, sticky="w", padx=6, pady=6)
             ttk_module.Entry(controls, textvariable=self.target_provider_var, width=20).grid(
                 row=0, column=3, sticky="w", padx=6, pady=6
             )
@@ -449,33 +571,33 @@ def run_gui() -> None:
 
             ttk_module.Radiobutton(
                 controls,
-                text="更新全部 session",
+                text=gui_text("update_all", self.language),
                 variable=self.scope_var,
                 value="all",
                 command=self.update_preview,
             ).grid(row=0, column=4, sticky="w", padx=8)
             ttk_module.Radiobutton(
                 controls,
-                text="只更新当前筛选 provider",
+                text=gui_text("update_filtered", self.language),
                 variable=self.scope_var,
                 value="filtered",
                 command=self.update_preview,
             ).grid(row=0, column=5, sticky="w", padx=8)
 
-            ttk_module.Label(controls, text="备份目录").grid(row=1, column=0, sticky="w", padx=6, pady=6)
+            ttk_module.Label(controls, text=gui_text("backup_dir", self.language)).grid(row=1, column=0, sticky="w", padx=6, pady=6)
             ttk_module.Entry(controls, textvariable=self.backup_dir_var, width=62).grid(
                 row=1, column=1, columnspan=3, sticky="we", padx=6, pady=6
             )
-            ttk_module.Button(controls, text="选择", command=self.choose_backup_dir).grid(
+            ttk_module.Button(controls, text=gui_text("choose", self.language), command=self.choose_backup_dir).grid(
                 row=1, column=4, sticky="w", padx=6
             )
-            ttk_module.Button(controls, text="仅备份", command=self.backup_now).grid(row=1, column=5, sticky="w", padx=6)
-            ttk_module.Button(controls, text="更新 provider", command=self.apply_update).grid(
+            ttk_module.Button(controls, text=gui_text("backup_only", self.language), command=self.backup_now).grid(row=1, column=5, sticky="w", padx=6)
+            ttk_module.Button(controls, text=gui_text("update_provider", self.language), command=self.apply_update).grid(
                 row=1, column=6, sticky="w", padx=6
             )
             controls.columnconfigure(3, weight=1)
 
-            preview_frame = ttk_module.LabelFrame(root, text="修改预览：from -> to")
+            preview_frame = ttk_module.LabelFrame(root, text=gui_text("preview_title", self.language))
             preview_frame.pack(fill="both", expand=True)
             preview_columns = ("session_id", "title", "from_to", "sqlite_from", "jsonl_from", "to_provider")
             self.preview_tree = ttk_module.Treeview(
@@ -522,20 +644,20 @@ def run_gui() -> None:
             try:
                 self.sessions = collect_sessions(Path(self.codex_home_var.get()))
             except Exception as exc:
-                messagebox.showerror("读取失败", str(exc))
-                self.status_var.set(f"读取失败：{exc}")
+                messagebox.showerror(gui_text("read_failed_title", self.language), str(exc))
+                self.status_var.set(gui_text("read_failed_status", self.language, error=exc))
                 return
             self._render_sessions()
             self._render_stats()
             self._refresh_provider_filter_values()
             self.update_preview()
-            self.status_var.set(f"已读取 {len(self.sessions)} 个 session。")
+            self.status_var.set(gui_text("read_done_status", self.language, count=len(self.sessions)))
 
         def _render_sessions(self) -> None:
             self.session_tree.delete(*self.session_tree.get_children())
             selected_filter = self.provider_filter_var.get()
             for session in self.sessions:
-                if selected_filter != "(全部)" and session.sqlite_provider != selected_filter:
+                if selected_filter != self.all_provider_label and session.sqlite_provider != selected_filter:
                     continue
                 self.session_tree.insert(
                     "",
@@ -556,32 +678,32 @@ def run_gui() -> None:
             stats = compute_stats(self.sessions)
             sqlite_counts = ", ".join(
                 f"{provider}: {count}" for provider, count in stats["sqlite_provider_counts"].items()
-            ) or "无"
+            ) or gui_text("none", self.language)
             jsonl_counts = ", ".join(
                 f"{provider}: {count}" for provider, count in stats["jsonl_provider_counts"].items()
-            ) or "无"
+            ) or gui_text("none", self.language)
             self.stats_label.config(
                 text=(
-                    f"总 session: {stats['total']}    "
+                    f"{gui_text('total_sessions', self.language)}: {stats['total']}    "
                     f"SQLite provider: {sqlite_counts}    "
                     f"JSONL provider: {jsonl_counts}    "
-                    f"不一致: {stats['provider_mismatches']}    "
-                    f"缺失 JSONL: {stats['missing_jsonl']}"
+                    f"{gui_text('mismatches', self.language)}: {stats['provider_mismatches']}    "
+                    f"{gui_text('missing_jsonl', self.language)}: {stats['missing_jsonl']}"
                 )
             )
 
         def _refresh_provider_filter_values(self) -> None:
             providers = sorted({session.sqlite_provider for session in self.sessions})
-            values = ["(全部)", *providers]
+            values = [self.all_provider_label, *providers]
             self.provider_filter.configure(values=values)
             if self.provider_filter_var.get() not in values:
-                self.provider_filter_var.set("(全部)")
+                self.provider_filter_var.set(self.all_provider_label)
 
         def _source_provider_for_scope(self) -> str | None:
             if self.scope_var.get() != "filtered":
                 return None
             selected = self.provider_filter_var.get()
-            if selected == "(全部)":
+            if selected == self.all_provider_label:
                 return None
             return selected
 
@@ -605,41 +727,48 @@ def run_gui() -> None:
                         change.session_id,
                         change.title,
                         change.display_from_to,
-                        change.sqlite_from if change.change_sqlite else "(不变)",
-                        change.jsonl_from if change.change_jsonl else "(不变)",
+                        change.sqlite_from if change.change_sqlite else gui_text("unchanged", self.language),
+                        change.jsonl_from if change.change_jsonl else gui_text("unchanged", self.language),
                         change.to_provider,
                     ),
                 )
-            self.status_var.set(f"预览将修改 {len(self.preview_changes)} 个 session。")
+            self.status_var.set(gui_text("preview_status", self.language, count=len(self.preview_changes)))
 
         def backup_now(self) -> None:
             try:
                 backup = backup_codex_data(Path(self.codex_home_var.get()), Path(self.backup_dir_var.get()))
             except Exception as exc:
-                messagebox.showerror("备份失败", str(exc))
-                self.status_var.set(f"备份失败：{exc}")
+                messagebox.showerror(gui_text("backup_failed_title", self.language), str(exc))
+                self.status_var.set(gui_text("backup_failed_status", self.language, error=exc))
                 return
-            messagebox.showinfo("备份完成", f"备份目录：\n{backup.backup_path}")
-            self.status_var.set(f"备份完成：{backup.backup_path}")
+            messagebox.showinfo(
+                gui_text("backup_done_title", self.language),
+                gui_text("backup_dir_message", self.language, path=backup.backup_path),
+            )
+            self.status_var.set(gui_text("backup_done_status", self.language, path=backup.backup_path))
 
         def apply_update(self) -> None:
             self.update_preview()
             if not self.preview_changes:
-                messagebox.showinfo("无需修改", "当前没有需要修改的 provider。")
+                messagebox.showinfo(
+                    gui_text("no_changes_title", self.language),
+                    gui_text("no_changes_message", self.language),
+                )
                 return
             summary = "\n".join(
                 f"{change.session_id}: {change.display_from_to}" for change in self.preview_changes[:12]
             )
             if len(self.preview_changes) > 12:
-                summary += f"\n... 还有 {len(self.preview_changes) - 12} 个"
+                summary += gui_text("more_changes", self.language, count=len(self.preview_changes) - 12)
             confirmed = messagebox.askyesno(
-                "确认更新 provider",
-                (
-                    f"将修改 {len(self.preview_changes)} 个 session。\n"
-                    f"目标 provider：{normalize_provider(self.target_provider_var.get())}\n"
-                    f"备份目录：{Path(self.backup_dir_var.get()).expanduser()}\n\n"
-                    f"{summary}\n\n"
-                    "建议确认 Codex Desktop 已关闭或没有正在写入会话。继续吗？"
+                gui_text("confirm_update_title", self.language),
+                gui_text(
+                    "confirm_update_message",
+                    self.language,
+                    count=len(self.preview_changes),
+                    target=normalize_provider(self.target_provider_var.get()),
+                    backup_dir=Path(self.backup_dir_var.get()).expanduser(),
+                    summary=summary,
                 ),
             )
             if not confirmed:
@@ -652,17 +781,19 @@ def run_gui() -> None:
                     Path(self.backup_dir_var.get()),
                 )
             except Exception as exc:
-                messagebox.showerror("更新失败", str(exc))
-                self.status_var.set(f"更新失败：{exc}")
+                messagebox.showerror(gui_text("update_failed_title", self.language), str(exc))
+                self.status_var.set(gui_text("update_failed_status", self.language, error=exc))
                 return
             self.refresh_sessions()
-            backup_path = result.backup.backup_path if result.backup else "(未备份)"
+            backup_path = result.backup.backup_path if result.backup else gui_text("not_backed_up", self.language)
             messagebox.showinfo(
-                "更新完成",
-                (
-                    f"SQLite 更新行数：{result.updated_sqlite_rows}\n"
-                    f"JSONL 更新文件数：{result.updated_jsonl_files}\n"
-                    f"备份目录：{backup_path}"
+                gui_text("update_done_title", self.language),
+                gui_text(
+                    "update_done_message",
+                    self.language,
+                    sqlite_rows=result.updated_sqlite_rows,
+                    jsonl_files=result.updated_jsonl_files,
+                    backup_path=backup_path,
                 ),
             )
 

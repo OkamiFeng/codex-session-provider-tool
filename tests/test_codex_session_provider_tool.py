@@ -9,9 +9,11 @@ from unittest.mock import patch
 from codex_session_provider_tool import (
     backup_codex_data,
     build_update_plan,
+    choose_gui_language,
     collect_sessions,
     compute_stats,
     default_codex_home,
+    gui_text,
     update_provider,
 )
 
@@ -150,6 +152,18 @@ class CodexSessionProviderToolTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"CODEX_HOME": custom_home}):
             self.assertEqual(default_codex_home(), Path(custom_home))
+
+    def test_choose_gui_language_uses_chinese_for_zh_locale(self):
+        self.assertEqual(choose_gui_language("zh_CN"), "zh")
+        self.assertEqual(choose_gui_language("zh-TW"), "zh")
+
+    def test_choose_gui_language_uses_english_for_other_locales(self):
+        self.assertEqual(choose_gui_language("en_US"), "en")
+        self.assertEqual(choose_gui_language(None), "en")
+
+    def test_gui_text_returns_language_specific_labels(self):
+        self.assertEqual(gui_text("choose", "zh"), "选择")
+        self.assertEqual(gui_text("choose", "en"), "Choose")
 
 
 if __name__ == "__main__":
